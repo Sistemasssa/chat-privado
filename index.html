@@ -28,6 +28,7 @@
   footer { display: flex; gap: 8px; padding: 10px; background: #1f2c34; align-items: flex-end; }
   #texto { flex: 1; padding: 12px 14px; border-radius: 22px; border: none; background: #2a3942; color: #e9edef; font-size: 16px; outline: none; resize: none; max-height: 120px; }
   #btnEnviar { border-radius: 50%; width: 48px; height: 48px; padding: 0; font-size: 20px; flex-shrink: 0; }
+  #btnApagar { margin-left: auto; background: none; border: none; font-size: 22px; cursor: pointer; padding: 6px; }
 </style>
 </head>
 <body>
@@ -55,6 +56,7 @@
       <div class="titulo">Chat Privado</div>
       <div class="status" id="status">conectando…</div>
     </div>
+    <button id="btnApagar" onclick="apagarConversa()" aria-label="Apagar conversa" title="Apagar conversa">🗑️</button>
   </header>
   <div id="mensagens"></div>
   <footer>
@@ -119,6 +121,11 @@
         if (vistas.has(dados.id)) return;
         vistas.add(dados.id);
         const msg = JSON.parse(dados.message);
+        if (msg.acao === "apagar") {
+          document.getElementById("mensagens").innerHTML = "";
+          aviso("🗑️ " + msg.nome + " apagou a conversa.");
+          return;
+        }
         mostrar(msg.nome, msg.texto, dados.time * 1000);
       } catch (e) { }
     };
@@ -138,6 +145,18 @@
     } catch (e) {
       aviso("⚠️ Não consegui enviar. Verifique sua internet e tente de novo.");
       campo.value = texto;
+    }
+  }
+
+  async function apagarConversa() {
+    if (!confirm("Apagar todas as mensagens da conversa para os dois?")) return;
+    try {
+      await fetch(SERVIDOR + "/" + CANAL, {
+        method: "POST",
+        body: JSON.stringify({ nome: meuNome, acao: "apagar" })
+      });
+    } catch (e) {
+      aviso("⚠️ Não consegui apagar. Verifique sua internet e tente de novo.");
     }
   }
 
