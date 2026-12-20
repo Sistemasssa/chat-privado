@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chat Privado</title>
+<title>Portal</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { background: #0b141a; color: #e9edef; height: 100dvh; display: flex; flex-direction: column; }
@@ -34,29 +34,29 @@
 <body>
 
 <div class="tela" id="telaSenha">
-  <h1>🔒 Chat Privado</h1>
-  <p>Este chat é só para duas pessoas. Digite a senha para entrar.</p>
+  <h1>🔒 Portal</h1>
+  <p>Área restrita. Digite a senha para entrar.</p>
   <input type="password" id="senha" placeholder="Senha" autocomplete="off">
   <div class="erro" id="erroSenha"></div>
   <button onclick="entrar()">Entrar</button>
 </div>
 
 <div class="tela" id="telaNome" style="display:none">
-  <h1>Como você quer aparecer?</h1>
-  <p>Esse nome aparece nas suas mensagens para a outra pessoa.</p>
+  <h1>Identificação</h1>
+  <p>Informe como você quer aparecer.</p>
   <input type="text" id="nome" placeholder="Seu nome" maxlength="30">
   <div class="erro"></div>
-  <button onclick="salvarNome()">Começar a conversar</button>
+  <button onclick="salvarNome()">Entrar</button>
 </div>
 
 <div id="chat">
   <header>
-    <div class="avatar">💬</div>
+    <div class="avatar">•</div>
     <div>
-      <div class="titulo">Chat Privado</div>
+      <div class="titulo">Portal</div>
       <div class="status" id="status">conectando…</div>
     </div>
-    <button id="btnApagar" onclick="apagarConversa()" aria-label="Apagar conversa" title="Apagar conversa">🗑️</button>
+    <button id="btnApagar" onclick="apagarConversa()" aria-label="Limpar" title="Limpar">🗑️</button>
   </header>
   <div id="mensagens"></div>
   <footer>
@@ -105,7 +105,7 @@
 
   function abrirChat() {
     document.getElementById("chat").style.display = "flex";
-    aviso("🔒 Conversa privada entre vocês dois. As mensagens recentes ficam guardadas por até 12 horas no canal.");
+    aviso("🔒 Área restrita.");
     conectar();
     document.getElementById("texto").focus();
   }
@@ -123,7 +123,7 @@
         const msg = JSON.parse(dados.message);
         if (msg.acao === "apagar") {
           document.getElementById("mensagens").innerHTML = "";
-          aviso("🗑️ " + msg.nome + " apagou a conversa.");
+          aviso("🗑️ " + msg.nome + " limpou a tela.");
           return;
         }
         mostrar(msg.nome, msg.texto, dados.time * 1000);
@@ -149,7 +149,7 @@
   }
 
   async function apagarConversa() {
-    if (!confirm("Apagar todas as mensagens da conversa para os dois?")) return;
+    if (!confirm("Limpar a tela para os dois?")) return;
     try {
       await fetch(SERVIDOR + "/" + CANAL, {
         method: "POST",
