@@ -30,6 +30,7 @@
   #btnEnviar { border-radius: 50%; width: 48px; height: 48px; padding: 0; font-size: 20px; flex-shrink: 0; }
   #btnApagar { margin-left: auto; background: none; border: none; font-size: 22px; cursor: pointer; padding: 6px; }
 </style>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 </head>
 <body>
 
@@ -68,10 +69,9 @@
 <script>
   // ===== CONFIGURAÇÃO (troque a senha aqui se quiser) =====
   const SENHA = "gatobatman2027";
-  const CANAL = "chat-privado-hamilton-X4PYMSURRafLZmIRHLvpr07A"; // canal secreto das mensagens
+  const CANAL = "portal/hamilton/X4PYMSURRafLZmIRHLvpr07A"; // canal secreto das mensagens
   // ========================================================
 
-  const SERVIDOR = "https://ntfy.sh";
   let meuNome = localStorage.getItem("chatPrivadoNome") || "";
   const vistas = new Set();
 
@@ -110,31 +110,42 @@
     document.getElementById("texto").focus();
   }
 
+  let cliente = null;
   function conectar() {
-    const fonte = new EventSource(SERVIDOR + "/" + CANAL + "/sse?since=12h");
-    fonte.onopen = () => document.getElementById("status").textContent = "online · você é " + meuNome;
-    fonte.onerror = () => document.getElementById("status").textContent = "reconectando…";
-    fonte.onmessage = (ev) => {
+    cliente = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+      clientId: "portal-" + Math.random().toString(16).slice(2, 10),
+      clean: true,
+      reconnectPeriod: 3000
+    });
+    cliente.on("connect", () => {
+      cliente.subscribe(CANAL, { qos: 1 });
+      document.getElementById("status").textContent = "online · você é " + meuNome;
+    });
+    cliente.on("reconnect", () => document.getElementById("status").textContent = "reconectando…");
+    cliente.on("offline", () => document.getElementById("status").textContent = "reconectando…");
+    cliente.on("message", (topico, carga) => {
       try {
-        const dados = JSON.parse(ev.data);
-        if (dados.event !== "message" || !dados.message) return;
-        if (vistas.has(dados.id)) return;
-        vistas.add(dados.id);
-        const msg = JSON.parse(dados.message);
+        const msg = JSON.parse(carga.toString());
+        if (msg.id) { if (vistas.has(msg.id)) return; vistas.add(msg.id); }
         if (msg.acao === "apagar") {
           document.getElementById("mensagens").innerHTML = "";
           aviso("🗑️ " + msg.nome + " limpou a tela.");
           return;
         }
-        mostrar(msg.nome, msg.texto, dados.time * 1000);
+        mostrar(msg.nome, msg.texto, msg.quando || Date.now());
       } catch (e) { }
-    };
+    });
   }
 
-  async function publicar(obj) {
-    const url = SERVIDOR + "/" + CANAL + "/publish?message=" + encodeURIComponent(JSON.stringify(obj));
-    const r = await fetch(url);
-    if (!r.ok) throw new Error("falha " + r.status);
+  function publicar(obj) {
+    return new Promise((resolve, reject) => {
+      if (!cliente || !cliente.connected) { reject(new Error("sem conexao")); return; }
+      obj.id = Date.now().toString(36) + Math.random().toString(16).slice(2, 8);
+      obj.quando = Date.now();
+      cliente.publish(CANAL, JSON.stringify(obj), { qos: 1, retain: obj.acao === "apagar" }, (erro) => {
+        if (erro) reject(erro); else resolve();
+      });
+    });
   }
 
   async function enviar() {
