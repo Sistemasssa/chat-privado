@@ -31,6 +31,7 @@
   #btnApagar { margin-left: auto; background: none; border: none; font-size: 22px; cursor: pointer; padding: 6px; }
 </style>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>if (!window.mqtt) document.write('<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"><\/script>');</script>
 </head>
 <body>
 
@@ -111,18 +112,44 @@
   }
 
   let cliente = null;
-  function conectar() {
-    cliente = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+  const CANAIS = [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt"
+  ];
+  function conectar(indice) {
+    indice = indice || 0;
+    if (!window.mqtt) {
+      document.getElementById("status").textContent = "sem conexão · recarregue a página";
+      return;
+    }
+    let conectou = false;
+    cliente = mqtt.connect(CANAIS[indice], {
       clientId: "portal-" + Math.random().toString(16).slice(2, 10),
       clean: true,
-      reconnectPeriod: 3000
+      reconnectPeriod: 3000,
+      connectTimeout: 8000
     });
+    const limite = setTimeout(() => {
+      if (!conectou && indice + 1 < CANAIS.length) {
+        try { cliente.end(true); } catch (e) { }
+        conectar(indice + 1);
+      }
+    }, 9000);
     cliente.on("connect", () => {
+      conectou = true;
+      clearTimeout(limite);
       cliente.subscribe(CANAL, { qos: 1 });
       document.getElementById("status").textContent = "online · você é " + meuNome;
     });
     cliente.on("reconnect", () => document.getElementById("status").textContent = "reconectando…");
     cliente.on("offline", () => document.getElementById("status").textContent = "reconectando…");
+    cliente.on("error", () => {
+      if (!conectou && indice + 1 < CANAIS.length) {
+        clearTimeout(limite);
+        try { cliente.end(true); } catch (e) { }
+        conectar(indice + 1);
+      }
+    });
     cliente.on("message", (topico, carga) => {
       try {
         const msg = JSON.parse(carga.toString());
@@ -140,9 +167,9 @@
   function publicar(obj) {
     return new Promise((resolve, reject) => {
       if (!cliente || !cliente.connected) { reject(new Error("sem conexao")); return; }
-      obj.id = Date.now().toString(36) + Math.random().toString(16).slice(2, 8);
-      obj.quando = Date.now();
-      cliente.publish(CANAL, JSON.stringify(obj), { qos: 1, retain: obj.acao === "apagar" }, (erro) => {
+      if (!obj.id) obj.id = Date.now().toString(36) + Math.random().toString(16).slice(2, 8);
+      if (!obj.quando) obj.quando = Date.now();
+      cliente.publish(CANAL, JSON.stringify(obj), { qos: 1, retain: false }, (erro) => {
         if (erro) reject(erro); else resolve();
       });
     });
@@ -154,11 +181,23 @@
     if (!texto) return;
     campo.value = "";
     campo.style.height = "auto";
+    const msg = {
+      nome: meuNome,
+      texto: texto,
+      id: Date.now().toString(36) + Math.random().toString(16).slice(2, 8),
+      quando: Date.now()
+    };
+    vistas.add(msg.id);
+    const bolha = mostrar(msg.nome, msg.texto, msg.quando, "enviando…");
     try {
-      await publicar({ nome: meuNome, texto: texto });
+      await publicar(msg);
+      const h = bolha.querySelector(".hora");
+      if (h) h.textContent = new Date(msg.quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + " ✓";
     } catch (e) {
-      aviso("⚠️ Não consegui enviar. Verifique sua internet e tente de novo.");
-      campo.value = texto;
+      const h = bolha.querySelector(".hora");
+      if (h) h.textContent = "não enviada · toque para tentar de novo";
+      bolha.style.cursor = "pointer";
+      bolha.onclick = () => { bolha.remove(); campo.value = texto; enviar(); };
     }
   }
 
@@ -171,7 +210,7 @@
     }
   }
 
-  function mostrar(nome, texto, quando) {
+  function mostrar(nome, texto, quando, rotuloHora) {
     const caixa = document.getElementById("mensagens");
     const div = document.createElement("div");
     const minha = nome === meuNome;
@@ -188,10 +227,11 @@
     div.appendChild(corpo);
     const h = document.createElement("div");
     h.className = "hora";
-    h.textContent = hora;
+    h.textContent = rotuloHora || hora;
     div.appendChild(h);
     caixa.appendChild(div);
     caixa.scrollTop = caixa.scrollHeight;
+    return div;
   }
 
   function aviso(texto) {
